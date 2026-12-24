@@ -1,0 +1,46 @@
+# Installs Nayaka on a Mac the way a user does, starts it once, and removes it. It needs no keys and no passwords.
+workflows:
+  nayaka:
+    name: Install Nayaka on macOS
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+    when:
+      changeset:
+        includes:
+          - Casks/
+          - codemagic.yaml
+    scripts:
+      - name: Install
+        script: |
+          sw_vers
+          brew update
+          brew --version
+          brew install --cask aruniklabs/tap/nayaka
+      - name: Check the signature
+        script: |
+          app=/Applications/Nayaka.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          # Not notarized, so a refusal is expected here.
+          spctl -a -vv "$app" || true
+      - name: Start it once
+        script: |
+          app=/Applications/Nayaka.app
+          # Nobody can choose Open Anyway on this machine.
+          xattr -dr com.apple.quarantine "$app"
+          open "$app"
+          sleep 20
+          screencapture -x screen.png || true
+          pgrep -fl "$app/Contents/MacOS/"
+          pkill -f "$app/Contents/MacOS/"
+      - name: Remove it
+        script: |
+          sleep 3
+          brew uninstall --cask nayaka
+          test ! -e /Applications/Nayaka.app
+    artifacts:
+      - screen.png
