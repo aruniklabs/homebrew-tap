@@ -1,91 +1,5 @@
-# Two jobs on a Mac. They need no keys and no passwords.
-# build-nayaka makes the disk image of the commit in COMMIT. It runs when this file changes.
-# nayaka installs the published app the way a user does, starts it once, and removes it. It runs when the cask changes.
+# Installs Nayaka on a Mac the way a user does, starts it once, and removes it. It needs no keys and no passwords.
 workflows:
-  build-nayaka:
-    name: Build Nayaka for macOS
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment:
-      node: 22
-      vars:
-        COMMIT: 527fe36582c3677bca02862527c34c50ab13b98a
-        CARGO_TERM_COLOR: never
-        CARGO_INCREMENTAL: 0
-        TAURI_BUNDLER_DMG_IGNORE_CI: "true"
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-    when:
-      changeset:
-        includes:
-          - codemagic.yaml
-    scripts:
-      - name: Get the source and the tools
-        script: |
-          set -e
-          sw_vers
-          git clone -q https://github.com/aruniklabs/nayaka.git "$HOME/nayaka"
-          git -C "$HOME/nayaka" checkout -q "$COMMIT"
-          command -v rustup || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
-          . "$HOME/.cargo/env" || true
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          command -v cmake || brew install cmake
-          cd "$HOME/nayaka/window"
-          npm ci --no-audit --no-fund
-          {
-            echo "PATH=$HOME/.cargo/bin:$PATH"
-            echo "CARGO_TARGET_DIR=$HOME/target"
-            echo "RUSTFLAGS=--remap-path-prefix=$HOME=/build"
-            echo "CFLAGS=-ffile-prefix-map=$HOME=/build"
-            echo "CXXFLAGS=-ffile-prefix-map=$HOME=/build"
-          } >> "$CM_ENV"
-      - name: Build the disk image
-        script: |
-          set -e
-          cd "$HOME/nayaka/app-tauri/app"
-          npx --yes @tauri-apps/cli@2.13.1 build --ci --bundles app,dmg -- --locked
-          cp "$CARGO_TARGET_DIR"/release/bundle/dmg/*.dmg "$CM_BUILD_DIR/"
-          cd "$CM_BUILD_DIR"
-          shasum -a 256 *.dmg | tee SHA256SUMS
-      - name: Check the disk image
-        script: |
-          set -e
-          hdiutil attach -readonly "$CM_BUILD_DIR"/*.dmg
-          open /Volumes/Nayaka
-          sleep 6
-          screencapture -x "$CM_BUILD_DIR/disk-image.png" || true
-          ls -la /Volumes/Nayaka
-          test -s /Volumes/Nayaka/.DS_Store
-          test -s /Volumes/Nayaka/.background/dmg.tiff
-          node "$HOME/nayaka/app-tauri/check-package.mjs" /Volumes/Nayaka/Nayaka.app
-          codesign --verify --deep --strict --verbose=2 /Volumes/Nayaka/Nayaka.app
-          ditto /Volumes/Nayaka/Nayaka.app "$HOME/Nayaka.app"
-          hdiutil detach /Volumes/Nayaka
-      - name: Turn speech into text
-        script: node "$HOME/nayaka/app-tauri/check-speech.mjs" "$CARGO_TARGET_DIR/release/nayaka"
-      - name: Start the app
-        script: |
-          set -e
-          open "$HOME/Nayaka.app"
-          sleep 20
-          screencapture -x "$CM_BUILD_DIR/window.png" || true
-          pgrep -fl "$HOME/Nayaka.app/Contents/MacOS/"
-          pkill -f "$HOME/Nayaka.app/Contents/MacOS/"
-      - name: Test the crates
-        script: |
-          failed=
-          for c in "$HOME"/nayaka/app-tauri/crates/*; do
-            (cd "$c" && cargo test --no-fail-fast) || failed="$failed $c"
-          done
-          [ -z "$failed" ] || { echo "Tests failed in$failed"; exit 1; }
-    artifacts:
-      - "*.dmg"
-      - SHA256SUMS
-      - "*.png"
   nayaka:
     name: Install Nayaka on macOS
     instance_type: mac_mini_m2
@@ -99,6 +13,7 @@ workflows:
       changeset:
         includes:
           - Casks/
+          - codemagic.yaml
     scripts:
       - name: Install
         script: |
