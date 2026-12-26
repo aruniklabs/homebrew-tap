@@ -1,6 +1,6 @@
 cask "nayaka" do
   version "0.1.0"
-  sha256 "dc0fc8fba8a0100bfccbc80a065ffe45353e59344f2c6d81a2721e7ae71d2627"
+  sha256 "4fac4584cac4a2548538e2f7f09b8e98c699f2e31be45d95f0047e7a7b80cfa7"
 
   url "https://github.com/aruniklabs/nayaka/releases/download/v#{version}/Nayaka_#{version}_aarch64.dmg"
   name "Nayaka"
